@@ -1,16 +1,16 @@
-.PHONY: all dist clean check-super-path check-module-config check-super-isalive prerequisites-up prerequisites-modulo-instalar install up update config down restart destroy tests-functional-orientations tests-functional-validar echo "Variaveis de ambientes tests-functional-prerequisites tests-functional tests-functional-loop tests-api cria_json_compatibilidade help
+.PHONY: all dist clean check-super-path check-module-config check-super-isalive prerequisites-up prerequisites-modulo-instalar install up update config down restart destroy tests-functional-orientations echo "Variaveis de ambientes tests-functional-prerequisites tests-functional tests-functional-loop tests-api cria_json_compatibilidade help funcional-prepare-tmp funcional-up funcional-down funcional-destroy funcional-restart funcional-vendor test-functional-wssei tests-full
 
 -include .testselenium.env
 -include .env
 -include .modulo.env
 
-# Parâmetros de configuração
+# ParÃ¢metros de configuraÃ§Ã£o
 # Opções possíveis para dump: 5.0.0 6.0.0
 versao_dump=6.0.0
 base = mysql
 
 ifndef SEI_HOST
-	SEI_HOST=http://localhost:8000
+	SEI_HOST=http://org-http:8000
 endif
 
 MODULO_NOME = wssei
@@ -38,7 +38,7 @@ YELLOW=\033[1;33m
 
 MENSAGEM_AVISO_MODULO = $(RED)[ATENÇÃO]:$(NC)$(YELLOW) Necessário configurar a chave de configuração do módulo no arquivo de configuração do SEI (ConfiguracaoSEI.php) e prover o modulo na pasta correta $(NC)\n               $(YELLOW)'Modulos' => array('MdWsSeiRest' => 'mod-wssei') $(NC)
 MENSAGEM_AVISO_ENV = $(RED)[ATENÇÃO]:$(NC)$(YELLOW) Configurar parâmetros de autenticação do ambiente de testes do módulo de WSSEI no arquivo .modulo.env $(NC)
-MENSAGEM_AVISO_FONTES = $(RED)[ATENÇÃO]:$(NC)$(YELLOW) Nao foi possivel localizar o fonte do Super. Verifique o valor SEI_PATH no arquivo .env $(NC)
+MENSAGEM_AVISO_FONTES = $(RED)[ATENÇÃO]:$(NC)$(YELLOW) Não foi possivel localizar o fonte do Super. Verifique o valor SEI_PATH no arquivo .env $(NC)
 
 CMD_CURL_SUPER_LOGIN = curl -s -L $(SEI_HOST)/sei | grep -q "input.*txtUsuario.*"
 
@@ -64,6 +64,13 @@ ifeq (, $(shell which docker-compose))
 else
  CMD_DOCKER_COMPOSE=$(CMD_DOCKER_SUDO) docker-compose
 endif
+
+# ----------------------------------------------------------------------------
+# Testes funcionais (PHPUnit + Selenium) - pasta tests/Funcional
+# Reutiliza docker-compose.yml e .env da raiz do modulo.
+# ----------------------------------------------------------------------------
+WSSEI_TEST_FUNC = tests/Funcional
+FILE_VENDOR_FUNCIONAL = $(WSSEI_TEST_FUNC)/vendor/autoload.php
 
 
 all: clean dist
@@ -98,7 +105,7 @@ clean: ## Limpa o diretório contendo arquivos temporários de construção do p
 .env:
 	@if [ ! -f ".env" ]; then \
 	cp envs/$(base).env .env; \
-	echo "Arquivo .env nao existia. Copiado o arquivo default da pasta envs."; \
+	echo "Arquivo .env não existia. Copiado o arquivo default da pasta envs."; \
 	echo "Se for o caso, faca as alteracoes nele antes de subir o ambiente."; \
 	echo ""; sleep 5; \
 	fi
@@ -113,7 +120,7 @@ clean: ## Limpa o diretório contendo arquivos temporários de construção do p
 .testselenium.env:
 	@if [ ! -f ".testselenium.env" ]; then \
 	cp envs/testselenium.env .testselenium.env ; \
-	echo "Arquivo .testselenium.env nao existia. Copiado default da pasta envs."; \
+	echo "Arquivo .testselenium.env não existia. Copiado default da pasta envs."; \
 	echo "Se for o caso, faca as alteracoes nele antes de rodar os testes."; \
 	echo ""; sleep 5; \
 	fi
@@ -182,30 +189,18 @@ restart: down up ## Reinicia execução do ambiente de desenvolvimento local em 
 destroy:  ## Destrói ambiente de desenvolvimento local, junto com os dados armazenados em banco de dados
 	$(CMD_DOCKER_COMPOSE) down --volumes
 
-
-# mensagens de orientacao para first time buccaneers
-tests-functional-orientations:
-ifndef MSGORIENTACAO 
-	@( read -p "$$TESTS_MENSAGEM_ORIENTACAO" sure && case "$$sure" in [yY]) true;; *) false;; esac )
-endif
-
-
-# validar os testes antes de rodar
-tests-functional-validar: tests-functional-orientations
-	@if [ -z "$$SELENIUMTEST_SISTEMA_URL" ] || [ -z "$$SELENIUMTEST_SISTEMA_ORGAO" ]; then \
-	    echo "Variaveis de ambientes: SELENIUMTEST_SISTEMA_URL, SELENIUMTEST_SISTEMA_ORGAO, SELENIUMTEST_MODALIDADE nao definidas."; \
-			echo "Verifique se o arquivo de configuracao para os testes esta criado (.testselenium.env)"; \
-			echo "Existe um modelo desse arquivo na pasta envs."; \
-			exit 1; \
-	fi
-
-
-tests-functional-prerequisites: .testselenium.env tests-functional-validar
+#restore:
+#	@sleep 10s
+#	@cat tests/dumpWssei$(versao_dump).PreLoaded.dmp | docker exec -i $(shell docker ps --format "{{.Names}}" | grep database) /usr/bin/mysql -u root --password=P@ssword
 
 # para criar dump mysqldump -u root --password=P@ssword dumpWssei$(versao_dump).PreLoaded.dmp
 restore:
+#	@cat tests/dumpWssei$(versao_dump).PreLoaded.dmp | docker exec -i $(shell docker ps --format "{{.Names}}" | grep database) /usr/bin/mysql -u root --password=P@ssword
 	@sleep 10s
-	@cat tests/dumpWssei$(versao_dump).PreLoaded.dmp | docker exec -i $(shell docker ps --format "{{.Names}}" | grep database) /usr/bin/mysql -u root --password=P@ssword
+	$(CMD_DOCKER_COMPOSE) run --rm -w /opt/sei/web/modulos/$(MODULO_NOME)/scripts httpd bash -c 'php -c /etc/php.ini /opt/sei/web/modulos/$(MODULO_NOME)/scripts/script_sei_db_dump.php'
+	@sleep 10s
+	$(CMD_DOCKER_COMPOSE) run --rm -w /opt/sei/web/modulos/$(MODULO_NOME)/scripts httpd bash -c 'php -c /etc/php.ini /opt/sei/web/modulos/$(MODULO_NOME)/scripts/script_sip_db_dump.php'
+
 
 # roda apenas os testes, o ajuste de data inicial e a criacao do ambiente ja devem ter sido realizados
 tests-functional: tests-functional-prerequisites check-super-isalive
@@ -234,8 +229,8 @@ tests-api: tests-up
 # NEWMAN_BASEURL=https://sei.economia.gov.br make tests-api-restore
 tests-up: up restore install
 	@COMPOSER_VENDOR_DIR=src/vendor ./composer.phar install --no-dev
-	@echo SEI_CHAVE_ACESSO=7babf8620a7056b96b13ad057eddf544e6450a62152bb6d7c5468d0f5ef546fb121e8dd2 >> .env
-	@echo SIP_CHAVE_ACESSO=d27791b8128bb1c95c094b99261d1abc16bc6169ccd17011f356201d1648d69862a355a6 >> .env
+#	@echo SEI_CHAVE_ACESSO=7babf8620a7056b96b13ad057eddf544e6450a62152bb6d7c5468d0f5ef546fb121e8dd2 >> .env
+#	@echo SIP_CHAVE_ACESSO=d27791b8128bb1c95c094b99261d1abc16bc6169ccd17011f356201d1648d69862a355a6 >> .env
 	$(CMD_DOCKER_COMPOSE) up -d
 
 help:
@@ -244,3 +239,34 @@ help:
 
 cria_json_compatibilidade:
 	$(shell ./scripts/gerar_json_compatibilidade.sh)
+
+# Prepara diretorio temporario usado por Selenium/uploads.
+funcional-prepare-tmp:
+	@if [ ! -d "$(WSSEI_TEST_FUNC)/.tmp" ]; then \
+		mkdir -p "$(WSSEI_TEST_FUNC)/.tmp"; \
+		chmod -R 777 "$(WSSEI_TEST_FUNC)/.tmp"; \
+	fi
+
+# Sobe o ambiente Docker (mesmo compose da raiz, inclui selenium e proxy).
+funcional-up: prerequisites-up funcional-prepare-tmp
+	$(CMD_DOCKER_COMPOSE) up -d
+
+# Instala as dependencias (vendor) dos testes funcionais dentro do container.
+funcional-vendor: prerequisites-up
+	$(CMD_DOCKER_COMPOSE) run --rm -w /tests php-test-functional bash -lc '\
+		if [ ! -f composer.phar ]; then \
+			php -r "copy(\"https://getcomposer.org/installer\", \"composer-setup.php\");"; \
+			php composer-setup.php; \
+			rm -f composer-setup.php; \
+		fi; \
+		php composer.phar install'
+
+$(FILE_VENDOR_FUNCIONAL):
+	$(MAKE) funcional-vendor
+
+# Executa os testes funcionais. Sem teste= roda toda a suite; com teste=NomeDoTeste roda um especifico.
+# Ex: make test-functional-wssei teste=ChecarSaudeSistemaTest
+test-functional-wssei: prerequisites-up $(FILE_VENDOR_FUNCIONAL) funcional-up
+	$(CMD_DOCKER_COMPOSE) run --rm php-test-functional /tests/vendor/bin/phpunit -c /tests/phpunit.xml --testdox /tests/tests/$(addsuffix .php,$(teste))
+
+tests-full: test-functional-wssei tests-api 
