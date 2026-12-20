@@ -1035,6 +1035,18 @@ class MdWsSeiDocumentoRN extends DocumentoRN
           $objInfraException->lancarValidacao('Documento não encontrado!');
         }
           $anexo = $resultAnexo[0];
+
+          $auditoriaProtocoloDTO = new AuditoriaProtocoloDTO();
+          $auditoriaProtocoloDTO->setStrRecurso('documento_download_anexo');
+          $auditoriaProtocoloDTO->setNumIdUsuario(SessaoSEI::getInstance()->getNumIdUsuario());
+          $auditoriaProtocoloDTO->setDblIdProtocolo($protocoloDTOParam->getDblIdProtocolo());
+          $auditoriaProtocoloDTO->setNumIdAnexo($anexo->getNumIdAnexo());
+          $auditoriaProtocoloDTO->setNumVersao(null);
+          $auditoriaProtocoloDTO->setDtaAuditoria(InfraData::getStrDataAtual());
+
+          $auditoriaProtocoloRN = new AuditoriaProtocoloRN();
+          $auditoriaProtocoloRN->auditarVisualizacao($auditoriaProtocoloDTO);
+
           SeiINT::download($anexo);
           exit;
       }
